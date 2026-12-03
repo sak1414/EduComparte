@@ -1,83 +1,87 @@
-# src/backend/services/recurso_service.py
-from src.backend.schemas.recurso import Recurso, RecursoCreate
+from typing import Optional, List, Dict, Any
 from src.backend.repositorio.recurso_repositorio import RecursoRepositorio
-from typing import List, Optional
 
 class RecursoService:
     def __init__(self):
-        # Delegación: el servicio NO conoce cómo se guardan los datos
-        self.__repositorio = RecursoRepositorio()
-        self.__next_id = 1
-        # Cargar datos de prueba al iniciar
-        self.__cargar_datos_iniciales()
+        self.recurso_repositorio = RecursoRepositorio()
     
-    def __cargar_datos_iniciales(self):
-        """Carga datos de prueba al iniciar el servicio"""
-        datos_iniciales = [
-            RecursoCreate(
-                titulo="Cálculo Diferencial - Solucionario Parcial 2024-1",
-                universidad="UNCP",
-                asignatura="Matemáticas",
-                categoria="Ciencias Exactas",
-                descripcion="Recopilación de ejercicios paso a paso resueltos.",
-                url="https://ejemplo.com/calculo.pdf",
-                autor="Lucía Canchanya",
-                tipo="PDF"
-            ),
-            RecursoCreate(
-                titulo="Guía Completa de Microcontroladores ESP32 & IoT",
-                universidad="Universidad Continental",
-                asignatura="Programación",
-                categoria="Tecnología",
-                descripcion="Laboratorios integrales con código en C++/Arduino.",
-                url="https://ejemplo.com/esp32.zip",
-                autor="Javier Palomino",
-                tipo="ZIP"
-            )
-        ]
-        
-        for recurso in datos_iniciales:
-            self.guardar_recurso(recurso)
+    def obtener_todos(self) -> List[Dict[str, Any]]:
+        """Obtiene todos los recursos"""
+        return self.recurso_repositorio.obtener_todos()
     
-    def guardar_recurso(self, recurso: RecursoCreate) -> Recurso:
+    def obtener_por_id(self, recurso_id: int) -> Optional[Dict[str, Any]]:
+        """Obtiene un recurso por su ID"""
+        return self.recurso_repositorio.obtener_por_id(recurso_id)
+    
+    def crear_recurso(self, titulo: str, asignatura: str, descripcion: str, 
+                     url: str, universidad_id: int, categoria_id: int, 
+                     tipo_id: int, usuario_id: int) -> Optional[Dict[str, Any]]:
         """Crea un nuevo recurso"""
         try:
-            nuevo_recurso = Recurso(id=self.__next_id, **recurso.model_dump())
-            self.__next_id += 1
-            return self.__repositorio.guardar(nuevo_recurso)
+            nuevo_id = self.recurso_repositorio.crear(
+                titulo=titulo,
+                asignatura=asignatura,
+                descripcion=descripcion,
+                url=url,
+                universidad_id=universidad_id,
+                categoria_id=categoria_id,
+                tipo_id=tipo_id,
+                usuario_id=usuario_id
+            )
+            
+            if nuevo_id:
+                return {
+                    "id": nuevo_id,
+                    "titulo": titulo,
+                    "asignatura": asignatura,
+                    "descripcion": descripcion,
+                    "url": url,
+                    "universidad_id": universidad_id,
+                    "categoria_id": categoria_id,
+                    "tipo_id": tipo_id,
+                    "usuario_id": usuario_id,
+                    "mensaje": "Recurso creado exitosamente"
+                }
+            else:
+                return {"error": "Error al crear el recurso"}
         except Exception as e:
-            print(f"Error en servicio al guardar: {e}")
-            return None
+            return {"error": f"Error al crear recurso: {str(e)}"}
     
-    def obtener_recursos(self) -> List[Recurso]:
-        """Obtiene todos los recursos"""
-        try:
-            return self.__repositorio.obtener_todos()
-        except Exception as e:
-            print(f"Error en servicio al obtener: {e}")
-            return []
-    
-    def obtener_recurso_por_id(self, id: int) -> Optional[Recurso]:
-        """Obtiene un recurso por ID"""
-        try:
-            return self.__repositorio.obtener_por_id(id)
-        except Exception as e:
-            print(f"Error en servicio al obtener por ID: {e}")
-            return None
-    
-    def actualizar_recurso(self, id: int, recurso: RecursoCreate) -> Optional[Recurso]:
+    def actualizar_recurso(self, recurso_id: int, titulo: str, asignatura: str,
+                          descripcion: str, url: str, universidad_id: int,
+                          categoria_id: int, tipo_id: int) -> Optional[Dict[str, Any]]:
         """Actualiza un recurso existente"""
         try:
-            recurso_actualizado = Recurso(id=id, **recurso.model_dump())
-            return self.__repositorio.actualizar(id, recurso_actualizado)
+            actualizado = self.recurso_repositorio.actualizar(
+                recurso_id=recurso_id,
+                titulo=titulo,
+                asignatura=asignatura,
+                descripcion=descripcion,
+                url=url,
+                universidad_id=universidad_id,
+                categoria_id=categoria_id,
+                tipo_id=tipo_id
+            )
+            
+            if actualizado:
+                return {"mensaje": "Recurso actualizado exitosamente"}
+            else:
+                return {"error": "Recurso no encontrado o no se pudo actualizar"}
         except Exception as e:
-            print(f"Error en servicio al actualizar: {e}")
-            return None
+            return {"error": f"Error al actualizar recurso: {str(e)}"}
     
-    def eliminar_recurso(self, id: int) -> bool:
+    def eliminar_recurso(self, recurso_id: int) -> Optional[Dict[str, Any]]:
         """Elimina un recurso"""
         try:
-            return self.__repositorio.eliminar(id)
+            eliminado = self.recurso_repositorio.eliminar(recurso_id)
+            
+            if eliminado:
+                return {"mensaje": "Recurso eliminado exitosamente"}
+            else:
+                return {"error": "Recurso no encontrado o no se pudo eliminar"}
         except Exception as e:
-            print(f"Error en servicio al eliminar: {e}")
-            return False
+            return {"error": f"Error al eliminar recurso: {str(e)}"}
+    
+    def obtener_por_universidad(self, universidad_id: int) -> List[Dict[str, Any]]:
+        """Obtiene recursos filtrados por universidad"""
+        return self.recurso_repositorio.obtener_por_universidad(universidad_id)

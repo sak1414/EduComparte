@@ -1,169 +1,231 @@
-# src/backend/repositorio/recurso_repositorio.py
-"""Repositorio para acceder a la tabla Recursos en SQL Server."""
-
-import os
-from contextlib import contextmanager
-from pathlib import Path
-from typing import List, Optional
-
 import pyodbc
+from typing import Optional, List, Dict, Any
+import os
 from dotenv import load_dotenv
 
-from src.backend.schemas.recurso import Recurso
-
-
-COLUMNAS = (
-    "id, titulo, universidad, asignatura, categoria, "
-    "descripcion, url, autor, tipo"
-)
-
+load_dotenv()
 
 class RecursoRepositorio:
-    def __init__(self) -> None:
-        """Carga la configuracion y prepara la cadena de conexion."""
-        # recurso_repositorio.py -> repositorio -> backend -> src -> backend (raiz)
-        env_path = Path(__file__).resolve().parents[3] / ".env"
-        load_dotenv(dotenv_path=env_path)
-
-        driver = os.getenv("DB_DRIVER")
-        server = os.getenv("DB_SERVER")
-        database = os.getenv("DB_NAME")
-        trusted = os.getenv("DB_TRUSTED", "yes")
-
-        self._conn_str = (
-            f"DRIVER={driver};"
-            f"SERVER={server};"
-            f"DATABASE={database};"
-            f"Trusted_Connection={trusted};"
+    def __init__(self):
+        self.driver = os.getenv("DB_DRIVER")
+        self.server = os.getenv("DB_SERVER")
+        self.database = os.getenv("DB_NAME")
+        self.trusted = os.getenv("DB_TRUSTED", "yes")
+        self.connection_string = (
+            f"DRIVER={self.driver};"
+            f"SERVER={self.server};"
+            f"DATABASE={self.database};"
+            f"Trusted_Connection={self.trusted};"
         )
-
-    @contextmanager
-    def _connect(self):
-        """Abre una conexion, confirma al terminar bien, revierte si hay error
-        y siempre la cierra."""
-        conn = pyodbc.connect(self._conn_str)
+    
+    def _get_connection(self):
+        return pyodbc.connect(self.connection_string)
+    
+    def obtener_todos(self) -> List[Dict[str, Any]]:
         try:
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
-        finally:
-            conn.close()
-
-    @staticmethod
-    def _fila_a_recurso(row) -> Recurso:
-        return Recurso(
-            id=row.id,
-            titulo=row.titulo,
-            universidad=row.universidad,
-            asignatura=row.asignatura,
-            categoria=row.categoria,
-            descripcion=row.descripcion,
-            url=row.url,
-            autor=row.autor,
-            tipo=row.tipo,
-        )
-
-    def obtener_todos(self) -> List[Recurso]:
-        """Devuelve todos los recursos."""
-        try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute(f"SELECT {COLUMNAS} FROM Recursos")
-                return [self._fila_a_recurso(row) for row in cursor.fetchall()]
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT r.id, r.titulo, r.asignatura, r.descripcion, r.url,
+                       r.universidad_id, r.categoria_id, r.tipo_id, r.usuario_id,
+                       r.fecha_creacion,
+                       uni.nombre AS universidad_nombre,
+                       cat.nombre AS categoria_nombre,
+                       tip.nombre AS tipo_nombre,
+                       u.nombre AS autor_nombre
+                FROM Recursos r
+                LEFT JOIN Universidades uni ON r.universidad_id = uni.id
+                LEFT JOIN Categorias cat ON r.categoria_id = cat.id
+                LEFT JOIN Tipos tip ON r.tipo_id = tip.id
+                LEFT JOIN Usuarios u ON r.usuario_id = u.id
+                ORDER BY r.fecha_creacion DESC
+            """
+            cursor.execute(query)
+            rows = cursor.fetchall()
+            
+            recursos = []
+            for row in rows:
+                recursos.append({
+                    "id": row[0],
+                    "titulo": row[1],
+                    "asignatura": row[2],
+                    "descripcion": row[3],
+                    "url": row[4],
+                    "universidad_id": row[5],
+                    "categoria_id": row[6],
+                    "tipo_id": row[7],
+                    "usuario_id": row[8],
+                    "fecha_creacion": row[9],
+                    "universidad": row[10],
+                    "categoria": row[11],
+                    "tipo": row[12],
+                    "autor": row[13]
+                })
+            return recursos
         except Exception as e:
-            print(f"Error al obtener todos los recursos: {e}")
+            print(f"Error al obtener recursos: {e}")
             return []
-
-    def obtener_por_id(self, id: int) -> Optional[Recurso]:
-        """Obtiene un recurso por su id."""
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def obtener_por_id(self, recurso_id: int) -> Optional[Dict[str, Any]]:
         try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    f"SELECT {COLUMNAS} FROM Recursos WHERE id = ?",
-                    (id,),
-                )
-                row = cursor.fetchone()
-                if not row:
-                    return None
-                return self._fila_a_recurso(row)
-        except Exception as e:
-            print(f"Error al obtener recurso por id {id}: {e}")
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT r.id, r.titulo, r.asignatura, r.descripcion, r.url,
+                       r.universidad_id, r.categoria_id, r.tipo_id, r.usuario_id,
+                       r.fecha_creacion,
+                       uni.nombre AS universidad_nombre,
+                       cat.nombre AS categoria_nombre,
+                       tip.nombre AS tipo_nombre,
+                       u.nombre AS autor_nombre
+                FROM Recursos r
+                LEFT JOIN Universidades uni ON r.universidad_id = uni.id
+                LEFT JOIN Categorias cat ON r.categoria_id = cat.id
+                LEFT JOIN Tipos tip ON r.tipo_id = tip.id
+                LEFT JOIN Usuarios u ON r.usuario_id = u.id
+                WHERE r.id = ?
+            """
+            cursor.execute(query, (recurso_id,))
+            row = cursor.fetchone()
+            
+            if row:
+                return {
+                    "id": row[0],
+                    "titulo": row[1],
+                    "asignatura": row[2],
+                    "descripcion": row[3],
+                    "url": row[4],
+                    "universidad_id": row[5],
+                    "categoria_id": row[6],
+                    "tipo_id": row[7],
+                    "usuario_id": row[8],
+                    "fecha_creacion": row[9],
+                    "universidad": row[10],
+                    "categoria": row[11],
+                    "tipo": row[12],
+                    "autor": row[13]
+                }
             return None
-
-    def guardar(self, recurso: Recurso) -> Optional[Recurso]:
-        """Inserta un recurso y devuelve el objeto con su ID generado."""
-        try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-
-                # OUTPUT INSERTED.id devuelve el ID en la misma sentencia,
-                # sin depender de SCOPE_IDENTITY() en una segunda consulta.
-                cursor.execute(
-                    "INSERT INTO Recursos (titulo, universidad, asignatura, "
-                    "categoria, descripcion, url, autor, tipo) "
-                    "OUTPUT INSERTED.id "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        recurso.titulo,
-                        recurso.universidad,
-                        recurso.asignatura,
-                        recurso.categoria,
-                        recurso.descripcion,
-                        recurso.url,
-                        recurso.autor,
-                        recurso.tipo,
-                    ),
-                )
-
-                # Leer el ID antes de que se confirme la transaccion
-                row = cursor.fetchone()
-                recurso.id = int(row[0])
-                print(f"Recurso guardado con ID: {recurso.id}")
-                return recurso
         except Exception as e:
-            print(f"Error al guardar recurso: {e}")
+            print(f"Error al obtener recurso por ID: {e}")
             return None
-
-    def actualizar(self, id: int, recurso: Recurso) -> Optional[Recurso]:
-        """Actualiza un recurso existente."""
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def crear(self, titulo: str, asignatura: str, descripcion: str, url: str,
+              universidad_id: int, categoria_id: int, tipo_id: int, 
+              usuario_id: int) -> Optional[int]:
         try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "UPDATE Recursos SET titulo = ?, universidad = ?, "
-                    "asignatura = ?, categoria = ?, descripcion = ?, "
-                    "url = ?, autor = ?, tipo = ? "
-                    "WHERE id = ?",
-                    (
-                        recurso.titulo,
-                        recurso.universidad,
-                        recurso.asignatura,
-                        recurso.categoria,
-                        recurso.descripcion,
-                        recurso.url,
-                        recurso.autor,
-                        recurso.tipo,
-                        id,
-                    ),
-                )
-                if cursor.rowcount == 0:
-                    return None
-                recurso.id = id
-                return recurso
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # CORREGIDO: Usamos OUTPUT INSERTED.id en lugar de SELECT SCOPE_IDENTITY()
+            query = """
+                INSERT INTO Recursos (titulo, asignatura, descripcion, url, 
+                                     universidad_id, categoria_id, tipo_id, usuario_id)
+                OUTPUT INSERTED.id
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """
+            cursor.execute(query, (titulo, asignatura, descripcion, url,
+                                   universidad_id, categoria_id, tipo_id, usuario_id))
+            nuevo_id = cursor.fetchone()[0]
+            conn.commit()
+            return nuevo_id
         except Exception as e:
-            print(f"Error al actualizar recurso id {id}: {e}")
+            print(f"Error al crear recurso: {e}")
             return None
-
-    def eliminar(self, id: int) -> bool:
-        """Elimina un recurso por id."""
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def actualizar(self, recurso_id: int, titulo: str, asignatura: str, 
+                   descripcion: str, url: str, universidad_id: int, 
+                   categoria_id: int, tipo_id: int) -> bool:
         try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute("DELETE FROM Recursos WHERE id = ?", (id,))
-                return cursor.rowcount > 0
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                UPDATE Recursos 
+                SET titulo = ?, asignatura = ?, descripcion = ?, url = ?,
+                    universidad_id = ?, categoria_id = ?, tipo_id = ?
+                WHERE id = ?
+            """
+            cursor.execute(query, (titulo, asignatura, descripcion, url,
+                                   universidad_id, categoria_id, tipo_id, recurso_id))
+            conn.commit()
+            return cursor.rowcount > 0
         except Exception as e:
-            print(f"Error al eliminar recurso id {id}: {e}")
+            print(f"Error al actualizar recurso: {e}")
             return False
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def eliminar(self, recurso_id: int) -> bool:
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = "DELETE FROM Recursos WHERE id = ?"
+            cursor.execute(query, (recurso_id,))
+            conn.commit()
+            return cursor.rowcount > 0
+        except Exception as e:
+            print(f"Error al eliminar recurso: {e}")
+            return False
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def obtener_por_universidad(self, universidad_id: int) -> List[Dict[str, Any]]:
+        """Nuevo método: obtener recursos filtrados por universidad"""
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT r.id, r.titulo, r.asignatura, r.descripcion, r.url,
+                       r.universidad_id, r.categoria_id, r.tipo_id, r.usuario_id,
+                       r.fecha_creacion,
+                       uni.nombre AS universidad_nombre,
+                       cat.nombre AS categoria_nombre,
+                       tip.nombre AS tipo_nombre,
+                       u.nombre AS autor_nombre
+                FROM Recursos r
+                LEFT JOIN Universidades uni ON r.universidad_id = uni.id
+                LEFT JOIN Categorias cat ON r.categoria_id = cat.id
+                LEFT JOIN Tipos tip ON r.tipo_id = tip.id
+                LEFT JOIN Usuarios u ON r.usuario_id = u.id
+                WHERE r.universidad_id = ?
+                ORDER BY r.fecha_creacion DESC
+            """
+            cursor.execute(query, (universidad_id,))
+            rows = cursor.fetchall()
+            
+            recursos = []
+            for row in rows:
+                recursos.append({
+                    "id": row[0],
+                    "titulo": row[1],
+                    "asignatura": row[2],
+                    "descripcion": row[3],
+                    "url": row[4],
+                    "universidad_id": row[5],
+                    "categoria_id": row[6],
+                    "tipo_id": row[7],
+                    "usuario_id": row[8],
+                    "fecha_creacion": row[9],
+                    "universidad": row[10],
+                    "categoria": row[11],
+                    "tipo": row[12],
+                    "autor": row[13]
+                })
+            return recursos
+        except Exception as e:
+            print(f"Error al obtener recursos por universidad: {e}")
+            return []
+        finally:
+            if 'conn' in locals():
+                conn.close()
