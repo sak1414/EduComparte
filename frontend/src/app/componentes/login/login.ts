@@ -13,16 +13,13 @@ import Swal from 'sweetalert2';
   styleUrl: './login.css'
 })
 export class Login {
-  // Señales para el formulario
   correo = signal<string>('');
   contrasena = signal<string>('');
   cargando = signal<boolean>(false);
 
-  // Inyección de dependencias
   private authService = inject(AuthService);
   private router = inject(Router);
 
-  // Métodos para actualizar las señales
   actualizarCorreo(event: Event): void {
     const input = event.target as HTMLInputElement;
     this.correo.set(input.value);
@@ -33,9 +30,7 @@ export class Login {
     this.contrasena.set(input.value);
   }
 
-  // Método para iniciar sesión
   iniciarSesion(): void {
-    // Validación de campos vacíos
     if (!this.correo() || !this.contrasena()) {
       Swal.fire({
         icon: 'warning',
@@ -46,7 +41,6 @@ export class Login {
       return;
     }
 
-    // Preparar credenciales
     const credenciales: UsuarioLogin = {
       correo: this.correo(),
       contrasena: this.contrasena()
@@ -54,9 +48,8 @@ export class Login {
 
     this.cargando.set(true);
 
-    // Llamar al servicio de autenticación
     this.authService.login(credenciales).subscribe({
-      next: (respuesta) => {
+      next: (respuesta: any) => {
         this.cargando.set(false);
         Swal.fire({
           icon: 'success',
@@ -65,10 +58,9 @@ export class Login {
           timer: 1500,
           showConfirmButton: false
         });
-        // Redirigir al inicio después del login exitoso
         setTimeout(() => this.router.navigate(['/inicio']), 1500);
       },
-      error: (err) => {
+      error: (err: any) => {
         this.cargando.set(false);
         Swal.fire({
           icon: 'error',

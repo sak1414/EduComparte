@@ -1,12 +1,10 @@
-// src/app/components/recurso-formulario/recurso-formulario.ts
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormControl, FormGroup, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
-import { RecursoService } from '../../services/recurso.service';
-import { Recurso } from '../../interfaces/recurso';
+import { RecursoService, RecursoCrear } from '../../servicios/recurso.service';
 import Swal from 'sweetalert2';
-import { firstValueFrom } from 'rxjs'; // <-- NUEVO: Reemplaza a toPromise()
+import { firstValueFrom } from 'rxjs';
 
 @Component({
   selector: 'app-recurso-formulario',
@@ -16,7 +14,6 @@ import { firstValueFrom } from 'rxjs'; // <-- NUEVO: Reemplaza a toPromise()
   styleUrl: './recurso-formulario.css'
 })
 export class RecursoFormularioComponent {
-  
   private recursoService = inject(RecursoService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -24,16 +21,14 @@ export class RecursoFormularioComponent {
   recursoId: number | null = null;
   esEdicion = false;
 
-  // Formulario con validaciones
   formularioRecurso = new FormGroup({
     titulo: new FormControl('', [Validators.required, Validators.minLength(5)]),
-    universidad: new FormControl('', [Validators.required]),
     asignatura: new FormControl('', [Validators.required]),
-    categoria: new FormControl('', [Validators.required]),
     descripcion: new FormControl('', [Validators.required, Validators.minLength(10)]),
     url: new FormControl('', [Validators.required]),
-    autor: new FormControl('', [Validators.required]),
-    tipo: new FormControl('PDF')
+    universidad_id: new FormControl(1, [Validators.required]),
+    categoria_id: new FormControl(1, [Validators.required]),
+    tipo_id: new FormControl(1, [Validators.required])
   });
 
   constructor() {
@@ -49,15 +44,22 @@ export class RecursoFormularioComponent {
   cargarDatosParaEditar(): void {
     if (this.recursoId) {
       this.recursoService.obtenerRecursoPorId(this.recursoId).subscribe({
-        next: (recurso) => {
-          this.formularioRecurso.patchValue(recurso);
+        next: (recurso: any) => {
+          this.formularioRecurso.patchValue({
+            titulo: recurso.titulo,
+            asignatura: recurso.asignatura,
+            descripcion: recurso.descripcion,
+            url: recurso.url,
+            universidad_id: recurso.universidad_id,
+            categoria_id: recurso.categoria_id,
+            tipo_id: recurso.tipo_id
+          });
         },
-        error: (error) => console.error('Error al cargar recurso:', error)
+        error: (error: any) => console.error('Error al cargar recurso:', error)
       });
     }
   }
 
-  // ✅ MÉTODO DE SUBMISSION CON ASYNC/AWAIT (Requisito Semana 12)
   async onSubmit(): Promise<void> {
     if (this.formularioRecurso.invalid) {
       this.formularioRecurso.markAllAsTouched();
@@ -70,12 +72,21 @@ export class RecursoFormularioComponent {
       return;
     }
 
-    // ✅ SOLUCIÓN AL ERROR DE "datos": Forzamos el tipo Recurso
-    const datos = this.formularioRecurso.value as Recurso;
+    const usuarioId = parseInt(localStorage.getItem('usuario_id') || '1', 10);
+
+    const datos: RecursoCrear = {
+      titulo: this.formularioRecurso.value.titulo || '',
+      asignatura: this.formularioRecurso.value.asignatura || '',
+      descripcion: this.formularioRecurso.value.descripcion || '',
+      url: this.formularioRecurso.value.url || '',
+      universidad_id: Number(this.formularioRecurso.value.universidad_id),
+      categoria_id: Number(this.formularioRecurso.value.categoria_id),
+      tipo_id: Number(this.formularioRecurso.value.tipo_id),
+      usuario_id: usuarioId
+    };
 
     try {
       if (this.esEdicion && this.recursoId) {
-        // MODO EDITAR (Usamos await y firstValueFrom)
         await firstValueFrom(this.recursoService.actualizarRecurso(this.recursoId, datos));
         Swal.fire({
           title: '¡Actualizado!',
@@ -84,7 +95,6 @@ export class RecursoFormularioComponent {
           confirmButtonColor: '#0d6efd'
         });
       } else {
-        // MODO CREAR (Usamos await y firstValueFrom)
         await firstValueFrom(this.recursoService.guardarRecurso(datos));
         Swal.fire({
           title: '¡Publicado!',
@@ -93,9 +103,7 @@ export class RecursoFormularioComponent {
           confirmButtonColor: '#0d6efd'
         });
       }
-      
       this.router.navigate(['/explorar']);
-      
     } catch (error) {
       console.error('Error al guardar:', error);
       Swal.fire({

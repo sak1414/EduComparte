@@ -1,31 +1,19 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { Recurso } from '../interfaces/recurso';
 
-export interface Recurso {
-  id?: number;
-  titulo: string;
-  universidad: string;
-  asignatura: string;
-  categoria: string;
-  descripcion: string;
-  url: string;
-  autor: string;
-  tipo: string;
-}
-
+// Solo RecursoCrear se define aquí
 export interface RecursoCrear {
-
   titulo: string;
-  universidad: string;
   asignatura: string;
-  categoria: string;
   descripcion: string;
   url: string;
-  autor: string;
-  tipo?: string;  
+  universidad_id: number;
+  categoria_id: number;
+  tipo_id: number;
+  usuario_id: number;
 }
-
 
 @Injectable({
   providedIn: 'root'
