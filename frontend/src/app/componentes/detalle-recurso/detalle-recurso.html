@@ -33,7 +33,7 @@
               <div class="col-auto">
                 <div class="rounded-circle bg-primary text-white d-flex align-items-center justify-content-center" 
                      style="width: 60px; height: 60px; font-size: 1.5rem;">
-                  {{ recurso.autor.charAt(0) }}
+                  {{ recurso.autor ? recurso.autor.charAt(0) : '?' }}
                 </div>
               </div>
               <div class="col">
@@ -45,7 +45,7 @@
               </div>
               <div class="col-auto text-end">
                 <small class="text-muted">
-                  <i class="bi bi-clock"></i> {{ recurso.fecha }}
+                  {{ recurso.fecha_creacion }}
                 </small>
               </div>
             </div>

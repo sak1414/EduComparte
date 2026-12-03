@@ -1,8 +1,94 @@
+<!-- ==========================================
+     LAYOUT PRINCIPAL: EduComparte Huancayo
+     Descripción: Contiene el navbar y el router-outlet
+     para renderizar las rutas de la aplicación.
+     ========================================== -->
 
-<app-header></app-header>
+<!-- Barra de navegación superior -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+  <div class="container">
+    <!-- Logo / Marca -->
+    <a class="navbar-brand fw-bold" routerLink="/">
+      📚 EduComparte Huancayo
+    </a>
 
+    <!-- Botón hamburguesa para móviles -->
+    <button 
+      class="navbar-toggler" 
+      type="button" 
+      data-bs-toggle="collapse" 
+      data-bs-target="#navbarNav"
+      aria-controls="navbarNav" 
+      aria-expanded="false" 
+      aria-label="Toggle navigation"
+    >
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <!-- Menú de navegación -->
+    <div class="collapse navbar-collapse" id="navbarNav">
+      <ul class="navbar-nav ms-auto">
+        
+        <!-- Enlace PÚBLICO: Explorar Recursos (todos pueden ver) -->
+        <li class="nav-item">
+          <a class="nav-link" routerLink="/explorar" routerLinkActive="active" [routerLinkActiveOptions]="{exact: false}">
+            🔍 Explorar Recursos
+          </a>
+        </li>
+
+        <!-- Enlaces para usuarios NO logueados -->
+        @if (!estaLogueado()) {
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/login" routerLinkActive="active">
+              🔑 Iniciar Sesión
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/registro" routerLinkActive="active">
+              ✍️ Registrarse
+            </a>
+          </li>
+        }
+
+        <!-- Enlaces para usuarios logueados -->
+        @if (estaLogueado()) {
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/publicar" routerLinkActive="active">
+              ➕ Publicar Recurso
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link" routerLink="/inicio" routerLinkActive="active">
+              👤 Mi Perfil
+            </a>
+          </li>
+          <li class="nav-item">
+            <a class="nav-link text-warning" (click)="cerrarSesion()" style="cursor: pointer;">
+              🚪 Cerrar Sesión
+            </a>
+          </li>
+        }
+
+      </ul>
+    </div>
+  </div>
+</nav>
+
+<!-- ==========================================
+     CONTENEDOR PRINCIPAL: Aquí se renderizan las rutas
+     ========================================== -->
 <main class="container my-4">
   <router-outlet></router-outlet>
 </main>
 
-<app-footer></app-footer>
+<!-- Pie de página -->
+<footer class="bg-light text-center text-muted py-3 mt-5 border-top">
+  <div class="container">
+    <p class="mb-0">
+      © 2026 EduComparte Huancayo - Plataforma de intercambio de recursos educativos
+    </p>
+    <small class="text-muted">
+      Proyecto académico con impacto social en la comunidad universitaria de Huancayo
+    </small>
+  </div>
+</footer>

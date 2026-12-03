@@ -1,0 +1,152 @@
+<!-- src/app/componentes/explorar-recursos/explorar-recursos.html -->
+<!-- ============================================================
+     VISTA: Explorar Recursos
+     Metodología: Control flow moderno @if / @for (Semana 9)
+     Diseño: Responsive con Bootstrap (Consigna 3.3)
+     ============================================================ -->
+
+<div class="container mt-4">
+
+  <!-- Barra de búsqueda superior -->
+  <div class="row mb-4">
+    <div class="col-md-6">
+      <h3 class="mb-0">📚 Explorar Recursos Académicos</h3>
+      <p class="text-muted mb-0">
+        Mostrando {{ recursosFiltrados().length }} de {{ listaRecursos().length }} recursos
+      </p>
+    </div>
+    <div class="col-md-6">
+      <input
+        type="text"
+        class="form-control form-control-lg"
+        placeholder="🔍 Buscar por título, asignatura o descripción..."
+        [value]="textoBusqueda()"
+        (input)="actualizarBusqueda($event)"
+      >
+    </div>
+  </div>
+
+  <div class="row">
+
+    <!-- ==========================================
+         COLUMNA IZQUIERDA: Lista de Recursos
+         ========================================== -->
+    <div class="col-md-8">
+
+      @if (cargando()) {
+        <div class="text-center py-5">
+          <div class="spinner-border text-primary" role="status"></div>
+          <p class="mt-2 text-muted">Cargando recursos...</p>
+        </div>
+      } @else if (recursosFiltrados().length === 0) {
+        <div class="alert alert-info text-center">
+          <h5>😕 No se encontraron recursos</h5>
+          <p class="mb-0">
+            Intenta cambiar los filtros o la búsqueda.
+          </p>
+          @if (hayFiltros()) {
+            <button class="btn btn-outline-primary mt-3" (click)="limpiarFiltros()">
+              🧹 Limpiar filtros
+            </button>
+          }
+        </div>
+      } @else {
+        @for (recurso of recursosFiltrados(); track recurso.id) {
+          <div class="card mb-3 shadow-sm border-0">
+            <div class="card-body">
+              <div class="d-flex justify-content-between mb-2">
+                <span class="badge bg-danger">{{ recurso.tipo }}</span>
+                <span class="badge bg-secondary">{{ recurso.categoria }}</span>
+              </div>
+
+              <h5 class="card-title fw-bold">{{ recurso.titulo }}</h5>
+              <p class="text-primary small mb-1">
+                <i class="bi bi-book"></i> {{ recurso.asignatura }}
+              </p>
+              <p class="card-text text-muted small">{{ recurso.descripcion }}</p>
+
+              <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top">
+                <div>
+                  <small class="text-muted">
+                    <i class="bi bi-person-circle"></i> {{ recurso.autor }} &nbsp;|&nbsp;
+                    <i class="bi bi-building"></i> {{ recurso.universidad }} &nbsp;|&nbsp;
+                    <i class="bi bi-clock"></i> {{ formatearFecha(recurso.fecha_creacion) }}
+                  </small>
+                </div>
+
+                <div class="d-flex gap-2">
+                  <a [routerLink]="['/detalle', recurso.id!]" class="btn btn-primary btn-sm">
+                    <i class="bi bi-eye"></i> Ver detalle
+                  </a>
+                  <button class="btn btn-warning btn-sm text-white" (click)="editarRecurso(recurso.id!)">
+                    <i class="bi bi-pencil"></i> Editar
+                  </button>
+                  <button class="btn btn-danger btn-sm" (click)="eliminarRecurso(recurso.id!)">
+                    <i class="bi bi-trash"></i> Eliminar
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+      }
+    </div>
+
+    <!-- ==========================================
+         COLUMNA DERECHA: Filtros (Sidebar)
+         Tarea 2 - Observación del docente
+         ========================================== -->
+    <div class="col-md-4">
+      <div class="card border-0 shadow-sm sticky-top" style="top: 20px;">
+        <div class="card-header bg-white fw-bold">
+          <i class="bi bi-funnel"></i> Filtros Activos
+          @if (hayFiltros()) {
+            <button
+              class="btn btn-sm btn-link text-danger float-end"
+              (click)="limpiarFiltros()"
+            >
+              Limpiar
+            </button>
+          }
+        </div>
+
+        <div class="card-body">
+          <!-- Filtro: ÁREAS ACADÉMICAS (checkboxes dinámicos) -->
+          <h6 class="fw-bold">ÁREAS ACADÉMICAS</h6>
+          @for (cat of categorias(); track cat.id) {
+            <div class="form-check mb-2">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                [id]="'cat-' + cat.id"
+                [checked]="estaCategoriaSeleccionada(cat.id)"
+                (change)="toggleCategoria(cat.id)"
+              >
+              <label class="form-check-label" [for]="'cat-' + cat.id">
+                {{ cat.nombre }} ({{ contarPorCategoria()[cat.id] || 0 }})
+              </label>
+            </div>
+          }
+
+          <hr>
+
+          <!-- Filtro: UNIVERSIDAD (botones dinámicos) -->
+          <h6 class="fw-bold">UNIVERSIDAD</h6>
+          <div class="d-flex flex-wrap gap-2">
+            @for (uni of universidades(); track uni.id) {
+              <button
+                class="btn btn-sm"
+                [class.btn-primary]="estaUniversidadSeleccionada(uni.id)"
+                [class.btn-outline-secondary]="!estaUniversidadSeleccionada(uni.id)"
+                (click)="seleccionarUniversidad(uni.id)"
+              >
+                {{ uni.corto }}
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>

@@ -1,13 +1,17 @@
-
 export interface Recurso {
   id?: number;
   titulo: string;
-  universidad: string;
   asignatura: string;
-  categoria: string;
   descripcion: string;
   url: string;
-  autor: string;
-  fecha?: string;   // Nuevo campo para el mockup
-  tipo?: string;    // Nuevo campo (PDF, ZIP, DOCX)
+  universidad_id: number;
+  categoria_id: number;
+  tipo_id: number;
+  usuario_id: number;
+  fecha_creacion?: string;
+  // Campos adicionales que devuelve el backend con JOINs
+  universidad?: string;
+  categoria?: string;
+  tipo?: string;
+  autor?: string;
 }

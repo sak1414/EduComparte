@@ -1,6 +1,7 @@
 
 import { Component } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';  
+import { AuthService } from '../../servicios/auth';
 
 @Component({
   selector: 'app-header',
