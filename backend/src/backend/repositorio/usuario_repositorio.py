@@ -1,83 +1,151 @@
-# src/backend/repositorio/usuario_repositorio.py
-"""Repositorio para la tabla Usuarios en SQL Server.
-
-- buscar_por_correo(correo) -> Optional[dict] (row as dict)
-- crear_usuario(usuario) -> Optional[int] (id generado)
-"""
-
-import os
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Optional, Dict
-
 import pyodbc
+from typing import Optional, List, Dict, Any
+import os
 from dotenv import load_dotenv
 
-# Reusar la estructura de conexión de RecursoRepositorio
+load_dotenv()
 
 class UsuarioRepositorio:
-    def __init__(self) -> None:
-        env_path = Path(__file__).resolve().parents[3] / ".env"
-        load_dotenv(dotenv_path=env_path)
-        driver = os.getenv("DB_DRIVER")
-        server = os.getenv("DB_SERVER")
-        database = os.getenv("DB_NAME")
-        trusted = os.getenv("DB_TRUSTED", "yes")
-        self._conn_str = (
-            f"DRIVER={driver};"
-            f"SERVER={server};"
-            f"DATABASE={database};"
-            f"Trusted_Connection={trusted};"
+    def __init__(self):
+        self.driver = os.getenv("DB_DRIVER")
+        self.server = os.getenv("DB_SERVER")
+        self.database = os.getenv("DB_NAME")
+        self.trusted = os.getenv("DB_TRUSTED", "yes")
+        self.connection_string = (
+            f"DRIVER={self.driver};"
+            f"SERVER={self.server};"
+            f"DATABASE={self.database};"
+            f"Trusted_Connection={self.trusted};"
         )
-
-    @contextmanager
-    def _connect(self):
-        conn = pyodbc.connect(self._conn_str)
+    
+    def _get_connection(self):
+        return pyodbc.connect(self.connection_string)
+    
+    def buscar_por_correo(self, correo: str) -> Optional[Dict[str, Any]]:
         try:
-            yield conn
-            conn.commit()
-        except Exception:
-            conn.rollback()
-            raise
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT u.id, u.nombre, u.correo, u.contrasena, 
+                       u.universidad_id, u.rol_id, u.fecha_registro,
+                       uni.nombre AS universidad_nombre,
+                       r.nombre AS rol_nombre
+                FROM Usuarios u
+                LEFT JOIN Universidades uni ON u.universidad_id = uni.id
+                LEFT JOIN Roles r ON u.rol_id = r.id
+                WHERE u.correo = ?
+            """
+            cursor.execute(query, (correo,))
+            row = cursor.fetchone()
+            
+            if row:
+                return {
+                    "id": row[0],
+                    "nombre": row[1],
+                    "correo": row[2],
+                    "contrasena": row[3],
+                    "universidad_id": row[4],
+                    "rol_id": row[5],
+                    "fecha_registro": row[6],
+                    "universidad_nombre": row[7],
+                    "rol_nombre": row[8]
+                }
+            return None
+        except Exception as e:
+            print(f"Error al buscar usuario: {e}")
+            return None
         finally:
-            conn.close()
-
-    def buscar_por_correo(self, correo: str) -> Optional[Dict]:
-        """Devuelve la fila del usuario con el correo dado o None."""
+            if 'conn' in locals():
+                conn.close()
+    
+    def crear_usuario(self, nombre: str, correo: str, contrasena: str, 
+                      universidad_id: int, rol_id: int) -> Optional[int]:
         try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute("SELECT id, nombre, correo, contrasena, universidad, rol, fecha_registro FROM Usuarios WHERE correo = ?", (correo,))
-                row = cursor.fetchone()
-                if row:
-                    columns = [c[0] for c in cursor.description]
-                    return dict(zip(columns, row))
-                return None
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            
+            # Usamos OUTPUT INSERTED.id para obtener el ID en la misma consulta
+            query = """
+                INSERT INTO Usuarios (nombre, correo, contrasena, universidad_id, rol_id)
+                OUTPUT INSERTED.id
+                VALUES (?, ?, ?, ?, ?)
+            """
+            cursor.execute(query, (nombre, correo, contrasena, universidad_id, rol_id))
+            nuevo_id = cursor.fetchone()[0]
+            conn.commit()
+            return nuevo_id
         except Exception as e:
-            print(f"Error al buscar usuario por correo {correo}: {e}")
+            print(f"Error al crear usuario: {e}")
             return None
-
-    def crear_usuario(self, usuario) -> Optional[int]:
-        """Inserta un nuevo usuario y devuelve el id generado.
-        `usuario` debe tener atributos: nombre, correo, contrasena (hashed), universidad, rol, fecha_registro.
-        """
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def obtener_todos(self) -> List[Dict[str, Any]]:
         try:
-            with self._connect() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    "INSERT INTO Usuarios (nombre, correo, contrasena, universidad, rol, fecha_registro) "
-                    "OUTPUT INSERTED.id VALUES (?, ?, ?, ?, ?, ?)",
-                    (
-                        usuario.nombre,
-                        usuario.correo,
-                        usuario.contrasena,
-                        usuario.universidad,
-                        usuario.rol,
-                        usuario.fecha_registro,
-                    ),
-                )
-                row = cursor.fetchone()
-                return int(row[0]) if row else None
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT u.id, u.nombre, u.correo, u.universidad_id, u.rol_id,
+                       uni.nombre AS universidad_nombre,
+                       r.nombre AS rol_nombre
+                FROM Usuarios u
+                LEFT JOIN Universidades uni ON u.universidad_id = uni.id
+                LEFT JOIN Roles r ON u.rol_id = r.id
+                ORDER BY u.id
+            """
+            cursor.execute(query)
+            rows = cursor.fetchall()
+            
+            usuarios = []
+            for row in rows:
+                usuarios.append({
+                    "id": row[0],
+                    "nombre": row[1],
+                    "correo": row[2],
+                    "universidad_id": row[3],
+                    "rol_id": row[4],
+                    "universidad_nombre": row[5],
+                    "rol_nombre": row[6]
+                })
+            return usuarios
         except Exception as e:
-            print(f"Error al crear usuario {usuario.correo}: {e}")
+            print(f"Error al obtener usuarios: {e}")
+            return []
+        finally:
+            if 'conn' in locals():
+                conn.close()
+    
+    def obtener_por_id(self, usuario_id: int) -> Optional[Dict[str, Any]]:
+        try:
+            conn = self._get_connection()
+            cursor = conn.cursor()
+            query = """
+                SELECT u.id, u.nombre, u.correo, u.universidad_id, u.rol_id,
+                       uni.nombre AS universidad_nombre,
+                       r.nombre AS rol_nombre
+                FROM Usuarios u
+                LEFT JOIN Universidades uni ON u.universidad_id = uni.id
+                LEFT JOIN Roles r ON u.rol_id = r.id
+                WHERE u.id = ?
+            """
+            cursor.execute(query, (usuario_id,))
+            row = cursor.fetchone()
+            
+            if row:
+                return {
+                    "id": row[0],
+                    "nombre": row[1],
+                    "correo": row[2],
+                    "universidad_id": row[3],
+                    "rol_id": row[4],
+                    "universidad_nombre": row[5],
+                    "rol_nombre": row[6]
+                }
             return None
+        except Exception as e:
+            print(f"Error al obtener usuario por ID: {e}")
+            return None
+        finally:
+            if 'conn' in locals():
+                conn.close()
