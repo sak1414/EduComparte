@@ -1,80 +1,117 @@
-# src/backend/services/auth_service.py
-"""Servicio de autenticación.
-
-- registrar: crea un nuevo usuario con contraseña hash.
-- login: verifica credenciales y devuelve JWT.
-"""
-
-import os
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
 import jwt
 from datetime import datetime, timedelta
-from argon2 import PasswordHasher
-from pydantic import BaseModel
-from typing import Optional
+import os
+from dotenv import load_dotenv
+from typing import Optional, Dict, Any
 
-from src.backend.schemas.auth import UsuarioRegistro, UsuarioLogin, Token
+# Importar repositorio de USUARIOS (NO de recursos)
 from src.backend.repositorio.usuario_repositorio import UsuarioRepositorio
 
-# Cargar secret key (hardcoded fallback)
-SECRET_KEY = os.getenv("SECRET_KEY", "mi_secreto_de_prueba")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 1 día
-
-ph = PasswordHasher()
+# Cargar variables de entorno
+load_dotenv()
 
 class AuthService:
     def __init__(self):
-        self._repositorio = UsuarioRepositorio()
-
-    def _crear_token(self, data: dict) -> str:
-        to_encode = data.copy()
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        to_encode.update({"exp": expire})
-        return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-
-    def registrar(self, registro: UsuarioRegistro) -> Optional[Token]:
-        """Registra un nuevo usuario.
-        - Verifica que el correo no exista.
-        - Hash de la contraseña.
-        - Inserta en la base y devuelve JWT.
-        """
-        # Verificar correo duplicado
-        if self._repositorio.buscar_por_correo(registro.correo):
-            raise ValueError("El correo ya está registrado")
-        # Hash contraseña
-        hashed = ph.hash(registro.contrasena)
-        # Crear objeto sencillo para inserción
-        class _UsuarioTmp(BaseModel):
-            nombre: str
-            correo: str
-            contrasena: str
-            universidad: str
-            rol: str
-            fecha_registro: datetime
-        usuario_tmp = _UsuarioTmp(
-            nombre=registro.nombre,
-            correo=registro.correo,
-            contrasena=hashed,
-            universidad=registro.universidad,
-            rol=registro.rol,
-            fecha_registro=datetime.utcnow(),
-        )
-        user_id = self._repositorio.crear_usuario(usuario_tmp)
-        if not user_id:
-            raise RuntimeError("Error al crear el usuario")
-        access_token = self._crear_token({"sub": registro.correo, "uid": user_id})
-        return Token(access_token=access_token)
-
-    def login(self, login: UsuarioLogin) -> Optional[Token]:
-        """Valida credenciales y devuelve JWT.
-        """
-        fila = self._repositorio.buscar_por_correo(login.correo)
-        if not fila:
-            raise ValueError("Credenciales inválidas")
-        hashed = fila["contrasena"]
+        self.ph = PasswordHasher()
+        self.secret_key = os.getenv("JWT_SECRET_KEY", "educomparte_secreto_2024_huancayo")
+        self.algorithm = "HS256"
+        self.expiration_hours = 24
+        self.usuario_repositorio = UsuarioRepositorio()
+    
+    def hash_password(self, password: str) -> str:
+        """Hashea la contraseña usando Argon2"""
+        return self.ph.hash(password)
+    
+    def verify_password(self, hashed_password: str, plain_password: str) -> bool:
+        """Verifica si la contraseña coincide con el hash"""
         try:
-            ph.verify(hashed, login.contrasena)
-        except Exception:
-            raise ValueError("Credenciales inválidas")
-        access_token = self._crear_token({"sub": login.correo, "uid": fila["id"]})
-        return Token(access_token=access_token)
+            self.ph.verify(hashed_password, plain_password)
+            return True
+        except VerifyMismatchError:
+            return False
+    
+    def crear_token(self, usuario_id: int, correo: str) -> str:
+        """Genera un JWT token"""
+        payload = {
+            "usuario_id": usuario_id,
+            "correo": correo,
+            "exp": datetime.utcnow() + timedelta(hours=self.expiration_hours),
+            "iat": datetime.utcnow()
+        }
+        token = jwt.encode(payload, self.secret_key, algorithm=self.algorithm)
+        return token
+    
+    def registrar_usuario(self, nombre: str, correo: str, contrasena: str, 
+                         universidad_id: int, rol_id: int) -> Optional[Dict[str, Any]]:
+        """Registra un nuevo usuario"""
+        try:
+            # Verificar si el correo ya existe
+            usuario_existente = self.usuario_repositorio.buscar_por_correo(correo)
+            if usuario_existente:
+                return {"error": "El correo ya está registrado"}
+            
+            # Hashear la contraseña
+            contrasena_hash = self.hash_password(contrasena)
+            
+            # Crear usuario en la base de datos
+            nuevo_id = self.usuario_repositorio.crear_usuario(
+                nombre=nombre,
+                correo=correo,
+                contrasena=contrasena_hash,
+                universidad_id=universidad_id,
+                rol_id=rol_id
+            )
+            
+            if nuevo_id:
+                return {
+                    "id": nuevo_id,
+                    "nombre": nombre,
+                    "correo": correo,
+                    "universidad_id": universidad_id,
+                    "rol_id": rol_id,
+                    "mensaje": "Usuario registrado exitosamente"
+                }
+            else:
+                return {"error": "Error al crear el usuario"}
+        except Exception as e:
+            return {"error": f"Error en el registro: {str(e)}"}
+    
+    def login(self, correo: str, contrasena: str) -> Optional[Dict[str, Any]]:
+        """Inicia sesión y genera token JWT"""
+        try:
+            # Buscar usuario por correo
+            usuario = self.usuario_repositorio.buscar_por_correo(correo)
+            
+            if not usuario:
+                return {"error": "Credenciales incorrectas"}
+            
+            # Verificar contraseña
+            if not self.verify_password(usuario["contrasena"], contrasena):
+                return {"error": "Credenciales incorrectas"}
+            
+            # Generar token
+            token = self.crear_token(usuario["id"], usuario["correo"])
+            
+            return {
+                "access_token": token,
+                "token_type": "bearer",
+                "usuario": {
+                    "id": usuario["id"],
+                    "nombre": usuario["nombre"],
+                    "correo": usuario["correo"],
+                    "universidad_id": usuario["universidad_id"],
+                    "rol_id": usuario["rol_id"]
+                }
+            }
+        except Exception as e:
+            return {"error": f"Error en el login: {str(e)}"}
+    
+    def obtener_todos_usuarios(self):
+        """Obtiene todos los usuarios"""
+        return self.usuario_repositorio.obtener_todos()
+    
+    def obtener_usuario_por_id(self, usuario_id: int):
+        """Obtiene un usuario por su ID"""
+        return self.usuario_repositorio.obtener_por_id(usuario_id)
