@@ -1,34 +1,40 @@
-# src/backend/apis/auth_api.py
-"""Endpoints de autenticación (registro y login).
-
-- POST /api/auth/registro  -> crea usuario y devuelve JWT.
-- POST /api/auth/login    -> valida credenciales y devuelve JWT.
-"""
-
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException
 from src.backend.schemas.auth import UsuarioRegistro, UsuarioLogin, Token
 from src.backend.services.auth_service import AuthService
 
 router = APIRouter(prefix="/api/auth", tags=["Autenticación"])
+auth_service = AuthService()
 
-_auth_service = AuthService()
+@router.post("/registro", status_code=201)
+def registrar_usuario(usuario: UsuarioRegistro):
+    """Registra un nuevo usuario"""
+    resultado = auth_service.registrar_usuario(
+        nombre=usuario.nombre,
+        correo=usuario.correo,
+        contrasena=usuario.contrasena,
+        universidad_id=usuario.universidad_id,
+        rol_id=usuario.rol_id
+    )
+    
+    if "error" in resultado:
+        raise HTTPException(status_code=400, detail=resultado["error"])
+    
+    return resultado
 
-@router.post("/registro", response_model=Token, status_code=status.HTTP_201_CREATED)
-def registro(usuario: UsuarioRegistro):
-    try:
-        token = _auth_service.registrar(usuario)
-        return token
-    except ValueError as ve:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error interno al registrar usuario")
+@router.post("/login")
+def login(credentials: UsuarioLogin):
+    """Inicia sesión y genera token JWT"""
+    resultado = auth_service.login(
+        correo=credentials.correo,
+        contrasena=credentials.contrasena
+    )
+    
+    if "error" in resultado:
+        raise HTTPException(status_code=401, detail=resultado["error"])
+    
+    return resultado
 
-@router.post("/login", response_model=Token)
-def login(credenciales: UsuarioLogin):
-    try:
-        token = _auth_service.login(credenciales)
-        return token
-    except ValueError as ve:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(ve))
-    except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error interno al iniciar sesión")
+@router.get("/usuarios")
+def obtener_todos_usuarios():
+    """Obtiene todos los usuarios (solo para pruebas)"""
+    return auth_service.obtener_todos_usuarios()
